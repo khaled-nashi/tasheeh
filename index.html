@@ -111,7 +111,7 @@ td .x{border:0;background:none;color:var(--bad);cursor:pointer;font-size:18px}
   </div>
   <div class="card">
     <h2>أسماء الطلاب <span class="mut">(اختياري)</span></h2>
-    <p class="mut" style="margin-top:-4px">الصق الأسماء بترتيب الكشف، اسم في كل سطر. البرنامج يقرأ رقم الطالب من الورقة ويضع اسمه تلقائياً.</p>
+    <p class="mut" style="margin-top:-4px">الصق الأسماء بترتيب الكشف، اسم في كل سطر. عند التصحيح تختار اسم الطالب من القائمة، والبرنامج يقترح تلقائياً الاسم التالي الذي لم يُصحَّح بعد.</p>
     <textarea id="roster" placeholder="١- أحمد محمد&#10;٢- خالد سعد&#10;..."></textarea>
   </div>
   <div class="card">
@@ -127,7 +127,7 @@ td .x{border:0;background:none;color:var(--bad);cursor:pointer;font-size:18px}
     <h2>ورقة الإجابة</h2>
     <ol class="steps mut">
       <li>اطبع الورقة على A4 بدون تكبير أو تصغير (الحجم الفعلي).</li>
-      <li>يظلّل الطالب رقمه في الكشف (رقمين: العشرات والآحاد، مثل ٠٧).</li>
+      <li>يكتب الطالب اسمه في أعلى الورقة ويظلّل إجاباته.</li>
       <li>المربعات السوداء في الزوايا ضرورية للتصحيح، لا تقصّها ولا تغطّها.</li>
     </ol>
     <div class="row" style="margin-top:10px">
@@ -156,6 +156,7 @@ td .x{border:0;background:none;color:var(--bad);cursor:pointer;font-size:18px}
         <li>ضع الورقة على سطح مستوٍ وصوّرها من الأعلى مباشرة.</li>
         <li>يجب أن تظهر المربعات السوداء الأربعة كاملة في الصورة.</li>
         <li>إضاءة جيدة بدون ظل قوي على الورقة.</li>
+        <li>صحّح الأوراق بترتيب الكشف، فيختار البرنامج اسم الطالب التالي تلقائياً.</li>
         <li>بعد التصحيح راجع النتيجة، ويمكنك تعديل أي إجابة بالضغط عليها.</li>
       </ul>
     </div>
@@ -167,8 +168,10 @@ td .x{border:0;background:none;color:var(--bad);cursor:pointer;font-size:18px}
       <div style="text-align:center" class="mut" id="rPct"></div>
       <div id="rWarn"></div>
       <div class="row" style="margin-top:10px">
-        <label class="f" style="flex:0 0 110px;min-width:110px"><span>رقم الطالب</span><input type="text" id="rId" inputmode="numeric"></label>
-        <label class="f"><span>اسم الطالب</span><input type="text" id="rName"></label>
+        <label class="f" id="rPickWrap"><span>اختر الطالب من الكشف</span><select id="rPick"></select></label>
+      </div>
+      <div class="row">
+        <label class="f"><span>اسم الطالب</span><input type="text" id="rName" placeholder="اكتب اسم الطالب"></label>
       </div>
       <div class="row">
         <button class="btn p" id="rSave">✓ حفظ النتيجة</button>
@@ -223,15 +226,13 @@ const OMR = (() => {
     markers: [[14,14],[196,14],[196,283],[14,283]], // TL, TR, BR, BL (centers)
     orient: [32,14], orientSize: 6,
     bubbleR: 3,
-    maxQ: 60, rowsPerCol: 15, colPitch: 45, rowPitch: 11, qTop: 106,
-    idRows: [76, 87], idX0: 160, idPitch: 9,
+    maxQ: 60, rowsPerCol: 15, colPitch: 45, rowPitch: 12, qTop: 85,
   };
   function qPos(i, k) {
     const col = Math.floor(i / G.rowsPerCol), row = i % G.rowsPerCol;
     const R = 195 - col * G.colPitch;
     return [R - 13 - k * 8, G.qTop + row * G.rowPitch];
   }
-  function idPos(r, d) { return [G.idX0 - d * G.idPitch, G.idRows[r]]; }
 
   // ---------- Sheet SVG ----------
   function sheetSVG(opt = {}) {
@@ -255,16 +256,8 @@ const OMR = (() => {
     line(35, 'الاختبار:', title);
     line(44, 'اسم الطالب:', '');
     line(53, 'الصف / الفصل:', opt.cls || '');
-    // ID grid
-    s += `<rect x="22" y="64" width="166" height="29" rx="2" fill="none" stroke="${light}" stroke-width="0.35"/>`;
-    s += `<text x="184" y="70" font-size="3.4" font-weight="700" text-anchor="start">رقم الطالب في الكشف (ظلّل رقمين)</text>`;
-    const rl = ['العشرات', 'الآحاد'];
-    for (let r = 0; r < 2; r++) {
-      s += `<text x="184" y="${G.idRows[r]+1.2}" font-size="3.2" text-anchor="start">${rl[r]}</text>`;
-      for (let d = 0; d < 10; d++) s += bubble(...idPos(r, d), AR[d]);
-    }
     // instructions
-    s += `<text x="105" y="99" font-size="3" text-anchor="middle" fill="#444">ظلّل الدائرة بالكامل بقلم أزرق أو أسود غامق • لا تظلّل أكثر من دائرة للسؤال • لا تطوِ الورقة</text>`;
+    s += `<text x="105" y="70" font-size="3" text-anchor="middle" fill="#444">ظلّل الدائرة بالكامل بقلم أزرق أو أسود غامق • لا تظلّل أكثر من دائرة للسؤال • لا تطوِ الورقة</text>`;
     // columns
     const nCols = Math.ceil(nQ / G.rowsPerCol);
     for (let c = 0; c < nCols; c++) {
@@ -274,7 +267,7 @@ const OMR = (() => {
     for (let i = 0; i < nQ; i++) {
       const [x0, y] = qPos(i, 0);
       const row = i % G.rowsPerCol;
-      if (row % 2 === 1) s += `<rect x="${x0-31}" y="${y-4.6}" width="44" height="9.2" rx="1" fill="#f6f6f6"/>`;
+      if (row % 2 === 1) s += `<rect x="${x0-31}" y="${y-5}" width="44" height="10" rx="1" fill="#f6f6f6"/>`;
       s += `<text x="${x0+12}" y="${y+1.3}" font-size="3.6" font-weight="700" text-anchor="start">${ar(i+1)}</text>`;
       for (let k = 0; k < nC; k++) s += bubble(...qPos(i, k), LETTERS[k]);
     }
@@ -434,16 +427,11 @@ const OMR = (() => {
     };
     const qf = [];
     for (let i = 0; i < nQ; i++) { const fs = []; for (let k = 0; k < nC; k++) fs.push(fill(...qPos(i, k))); qf.push(fs); }
-    const idf = [0, 1].map(r => Array.from({ length: 10 }, (_, d) => fill(...idPos(r, d))));
-    const all = qf.flat().concat(idf.flat()).sort((a, b) => a - b);
+    const all = qf.flat().sort((a, b) => a - b);
     const base = all[Math.floor(all.length * 0.3)];
     const T = Math.max(0.2, base + 0.14);
     const answers = qf.map(fs => decide(fs, T));
-    const idd = idf.map(fs => decide(fs, T));
-    let id = null;
-    if (idd[0] >= 0 && idd[1] >= 0) id = idd[0] * 10 + idd[1];
-    else if (idd[0] === -1 && idd[1] >= 0) id = idd[1];
-    return { ok: true, H, answers, fills: qf, id, idRaw: idd, T, rotation: best.r, corners: best.dst };
+    return { ok: true, H, answers, fills: qf, T, rotation: best.r, corners: best.dst };
   }
 
   function grade(answers, key, pts) {
@@ -456,7 +444,7 @@ const OMR = (() => {
     return { score, total, res };
   }
 
-  return { G, ar, AR, LETTERS, qPos, idPos, sheetSVG, analyze, grade, homography };
+  return { G, ar, AR, LETTERS, qPos, sheetSVG, analyze, grade, homography };
 })();
 if (typeof module !== 'undefined') module.exports = OMR;
 
@@ -473,7 +461,8 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e
 const toast = t => { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('on'), 2200); };
 const L = k => k === -1 ? '—' : k === -2 ? '✕✕' : LETTERS[k];
 const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
-function nameFor(id) { if (id == null) return ''; const lines = S.roster.split('\n').filter(l => l.trim()); const l = lines[id - 1]; return l ? l.replace(/^[\s\d٠-٩\-\.\)ـ]+/, '').trim() : ''; }
+const roster = () => S.roster.split('\n').map(l => l.replace(/^[\s\d٠-٩\-\.\)ـ]+/, '').trim()).filter(Boolean);
+const graded = n => S.results.some(r => r.name === n);
 const toLat = s => String(s).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
 
 // ---------- tabs ----------
@@ -582,7 +571,7 @@ async function next() {
     await new Promise(r => setTimeout(r, 20));
     const r = OMR.analyze(g, w, h, { nQ: S.nQ, nC: S.nC });
     if (!r.ok) { show('start'); $('scanMsg').innerHTML = `<div class="msg e">${r.error}${queue.length ? ` <button class="btn" id="qnext">الورقة التالية</button>` : ''}</div>`; if (queue.length) $('qnext').onclick = next; return; }
-    cur = { canvas: c, r, answers: r.answers.slice(0, S.nQ), id: r.id };
+    cur = { canvas: c, r, answers: r.answers.slice(0, S.nQ) };
     showResult();
   } catch (e) { show('start'); $('scanMsg').innerHTML = '<div class="msg e">تعذّر فتح الصورة.</div>'; }
 }
@@ -590,10 +579,12 @@ function loadImg(f) { return new Promise((res, rej) => { const i = new Image(); 
 function show(w) { $('scanStart').classList.toggle('hidden', w !== 'start'); $('scanBusy').classList.toggle('hidden', w !== 'busy'); $('scanRes').classList.toggle('hidden', w !== 'res'); }
 function showResult() {
   show('res'); $('scanMsg').innerHTML = '';
-  $('rId').value = cur.id != null ? ar(cur.id) : ''; $('rName').value = nameFor(cur.id);
+  const names = roster();
+  $('rPickWrap').classList.toggle('hidden', !names.length);
+  const nextName = names.find(n => !graded(n)) || '';
+  $('rPick').innerHTML = '<option value="">— اختر —</option>' + names.map(n => `<option value="${esc(n)}" ${n === nextName ? 'selected' : ''}>${graded(n) ? '✓ ' : ''}${esc(n)}</option>`).join('');
+  $('rName').value = nextName;
   const warn = [];
-  if (cur.id == null) warn.push('لم أقرأ رقم الطالب — اكتبه يدوياً.');
-  else if (S.results.some(x => x.id === cur.id)) warn.push(`يوجد نتيجة محفوظة للطالب رقم ${ar(cur.id)} — الحفظ سيستبدلها.`);
   const blanks = cur.answers.map((a, i) => a === -1 ? i + 1 : 0).filter(Boolean), mult = cur.answers.map((a, i) => a === -2 ? i + 1 : 0).filter(Boolean);
   if (mult.length) warn.push('تظليل أكثر من إجابة في: ' + mult.map(ar).join('، '));
   if (blanks.length) warn.push('بدون إجابة: ' + blanks.map(ar).join('، '));
@@ -631,24 +622,26 @@ function drawOverlay() {
   const corners = cur.r.corners; x.strokeStyle = 'rgba(15,118,110,.8)'; x.beginPath(); corners.forEach((p, i) => i ? x.lineTo(...p) : x.moveTo(...p)); x.closePath(); x.stroke();
 }
 $('rSave').onclick = () => {
-  const id = parseInt(toLat($('rId').value)); const name = $('rName').value.trim();
-  const rec = { id: isNaN(id) ? null : id, name, answers: cur.answers.slice(), score: cur.score, total: cur.total, t: Date.now() };
-  if (rec.id != null) S.results = S.results.filter(x => x.id !== rec.id);
-  S.results.push(rec); save(); toast('✓ حُفظت نتيجة ' + (name || (rec.id != null ? 'الطالب ' + ar(rec.id) : 'الطالب')));
+  let name = $('rName').value.trim();
+  if (!name) name = 'طالب ' + ar(S.results.length + 1);
+  const replaced = graded(name);
+  S.results = S.results.filter(x => x.name !== name);
+  S.results.push({ name, answers: cur.answers.slice(), score: cur.score, total: cur.total, t: Date.now() });
+  save(); toast((replaced ? '✓ استُبدلت نتيجة ' : '✓ حُفظت نتيجة ') + name);
   next();
 };
 $('rSkip').onclick = () => next();
-$('rId').oninput = () => { const id = parseInt(toLat($('rId').value)); const n = nameFor(id); if (n) $('rName').value = n; };
+$('rPick').onchange = () => { $('rName').value = $('rPick').value; };
 
 // ---------- results ----------
-function sorted() { return S.results.slice().sort((a, b) => (a.id ?? 999) - (b.id ?? 999)); }
+function sorted() { const ns = roster(); const ix = r => { const i = ns.indexOf(r.name); return i < 0 ? 9999 : i; }; return S.results.slice().sort((a, b) => ix(a) - ix(b) || a.t - b.t); }
 function renderResults() {
   const R = sorted(), n = R.length, tot = totalPts();
   const sc = R.map(r => rescore(r));
   const avg = n ? sc.reduce((a, b) => a + b, 0) / n : 0;
   const fmt = v => ar(Math.round(v * 10) / 10);
   $('stats').innerHTML = [['عدد الأوراق', ar(n)], ['المتوسط', n ? fmt(avg) + ' / ' + ar(tot) : '—'], ['أعلى درجة', n ? fmt(Math.max(...sc)) : '—'], ['أدنى درجة', n ? fmt(Math.min(...sc)) : '—']].map(([a, b]) => `<div class="stat"><b>${b}</b><span>${a}</span></div>`).join('');
-  $('resTable').innerHTML = n ? `<tr><th>رقم</th><th>الاسم</th><th>الدرجة</th><th>النسبة</th><th></th></tr>` + R.map((r, i) => `<tr><td>${r.id != null ? ar(r.id) : '—'}</td><td>${esc(r.name || '')}</td><td><b>${fmt(sc[i])}</b> / ${ar(tot)}</td><td>${ar(pct(sc[i], tot))}٪</td><td><button class="x" data-t="${r.t}" title="حذف">×</button></td></tr>`).join('') : '<tr><td class="mut">لا توجد نتائج بعد. ابدأ من تبويب «التصحيح».</td></tr>';
+  $('resTable').innerHTML = n ? `<tr><th>م</th><th>الاسم</th><th>الدرجة</th><th>النسبة</th><th></th></tr>` + R.map((r, i) => `<tr><td>${ar(i + 1)}</td><td>${esc(r.name || '')}</td><td><b>${fmt(sc[i])}</b> / ${ar(tot)}</td><td>${ar(pct(sc[i], tot))}٪</td><td><button class="x" data-t="${r.t}" title="حذف">×</button></td></tr>`).join('') : '<tr><td class="mut">لا توجد نتائج بعد. ابدأ من تبويب «التصحيح».</td></tr>';
   let h = '';
   if (n) for (let i = 0; i < S.nQ; i++) {
     const cnt = Array(S.nC).fill(0); let blank = 0, ok = 0;
@@ -663,9 +656,9 @@ function esc(t) { return String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<':
 $('resTable').onclick = e => { const b = e.target.closest('.x'); if (!b) return; S.results = S.results.filter(r => r.t !== +b.dataset.t); save(); renderResults(); toast('حُذفت النتيجة'); };
 function table(sep) {
   const tot = totalPts();
-  const head = ['رقم الطالب', 'الاسم', 'الدرجة', 'من', 'النسبة %']; for (let i = 0; i < S.nQ; i++) head.push('س' + (i + 1));
+  const head = ['م', 'الاسم', 'الدرجة', 'من', 'النسبة %']; for (let i = 0; i < S.nQ; i++) head.push('س' + (i + 1));
   const rows = [head, ['', 'مفتاح الإجابة', '', '', ''].concat(Array.from({ length: S.nQ }, (_, i) => S.key[i] >= 0 ? LETTERS[S.key[i]] : ''))];
-  sorted().forEach(r => { const s = rescore(r); rows.push([r.id ?? '', r.name || '', s, tot, pct(s, tot)].concat(r.answers.slice(0, S.nQ).map(L))); });
+  sorted().forEach((r, i) => { const s = rescore(r); rows.push([i + 1, r.name || '', s, tot, pct(s, tot)].concat(r.answers.slice(0, S.nQ).map(L))); });
   return rows.map(r => r.map(v => { v = String(v); return sep === ',' && /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(sep)).join('\r\n');
 }
 $('exCsv').onclick = () => { if (!S.results.length) return toast('لا توجد نتائج'); offer(fname(' - النتائج.csv'), '﻿' + table(','), 'exMsg'); };
