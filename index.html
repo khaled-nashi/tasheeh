@@ -108,11 +108,23 @@ td .x{border:0;background:none;color:var(--bad);cursor:pointer;font-size:18px}
     <details style="margin-top:12px"><summary class="mut" style="cursor:pointer">درجة كل سؤال (الافتراضي درجة واحدة)</summary>
       <div class="keygrid" id="ptsgrid" style="margin-top:10px"></div>
     </details>
+    <details style="margin-top:12px" id="skDet"><summary style="cursor:pointer;font-weight:700;color:var(--acc)">🎯 مهارة كل سؤال (لمعرفة المهارات الضعيفة لكل طالب)</summary>
+      <p class="mut" style="margin:8px 0">اكتب المهارة أمام كل سؤال، مثل: الجمع، الطرح، الكسور. الأسئلة اللي لها نفس المهارة اكتب لها نفس الاسم.</p>
+      <label class="btn" style="display:inline-block;cursor:pointer">📄 إضافة ورقة الأسئلة (صورة)<input type="file" id="qpFile" accept="image/*" multiple style="display:none"></label>
+      <button class="btn hidden" id="qpClear" style="margin-inline-start:6px">🗑 حذف الصور</button>
+      <div id="qpBox" class="hidden" style="position:sticky;top:0;z-index:5;background:#fff;margin:10px 0;max-height:45vh;overflow:auto;border:1px solid #dbe3e8;border-radius:12px;padding:6px;box-shadow:0 4px 12px rgba(0,0,0,.08)"></div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:#f2f7f6;border-radius:12px;padding:8px;margin:8px 0">
+        <b style="font-size:14px">تحديد سريع:</b> من س<input type="text" id="qaF" inputmode="numeric" style="width:50px;padding:4px 6px"> إلى س<input type="text" id="qaT" inputmode="numeric" style="width:50px;padding:4px 6px">
+        <input type="text" id="qaS" list="skList" placeholder="المهارة" style="flex:1;min-width:110px;padding:4px 8px"><button class="btn p" id="qaGo" style="padding:6px 12px">تطبيق</button>
+      </div>
+      <div id="skgrid" style="display:grid;gap:6px;margin-top:8px"></div><datalist id="skList"></datalist>
+    </details>
   </div>
   <div class="card">
     <h2>أسماء الطلاب <span class="mut">(اختياري)</span></h2>
     <p class="mut" style="margin-top:-4px">الصق الأسماء بترتيب الكشف، اسم في كل سطر. عند التصحيح تختار اسم الطالب من القائمة، والبرنامج يقترح تلقائياً الاسم التالي الذي لم يُصحَّح بعد.</p>
     <textarea id="roster" placeholder="١- أحمد محمد&#10;٢- خالد سعد&#10;..."></textarea>
+    <button class="btn" id="impNames" style="margin-top:8px">📥 جلب الأسماء من «قائمة طلابي» في منصة التميز</button>
   </div>
   <div class="card">
     <button class="btn d" id="newTest">🗑 اختبار جديد (مسح المفتاح والنتائج)</button>
@@ -203,6 +215,11 @@ td .x{border:0;background:none;color:var(--bad);cursor:pointer;font-size:18px}
     </div>
     <div id="exMsg"></div>
     <div style="overflow-x:auto;margin-top:10px"><table id="resTable"></table></div>
+  </div>
+  <div class="card">
+    <h2>تحليل المهارات</h2>
+    <p class="mut" style="margin-top:-4px">نسبة إتقان الطلاب لكل مهارة. أقل من ٥٠٪ باللون الأحمر تحتاج معالجة.</p>
+    <div id="skAn"></div>
   </div>
   <div class="card">
     <h2>تحليل الأسئلة</h2>
@@ -455,7 +472,7 @@ const {ar, LETTERS, qPos, idPos, G} = OMR;
 const $ = id => document.getElementById(id);
 const KEY = 'omr-school-v1';
 let S = load();
-function defaults() { return { school: 'المدرسة المحمدية الابتدائية', title: '', cls: '', nQ: 20, nC: 4, key: [], pts: [], roster: '', results: [] }; }
+function defaults() { return { school: 'المدرسة المحمدية الابتدائية', title: '', cls: '', nQ: 20, nC: 4, key: [], pts: [], skills: [], roster: '', results: [] }; }
 function load() { try { const v = JSON.parse(localStorage.getItem(KEY)); if (v && v.key) return Object.assign(defaults(), v); } catch (e) {} return defaults(); }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 const toast = t => { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('on'), 2200); };
@@ -490,6 +507,8 @@ function renderKey() {
     p += `<div class="kq"><b>${ar(i + 1)}</b><input type="number" min="0" step="0.5" data-p="${i}" value="${S.pts[i] ?? 1}" style="width:80px;padding:4px 8px"></div>`;
   }
   $('keygrid').innerHTML = h; $('ptsgrid').innerHTML = p;
+  let sk = ''; for (let i = 0; i < S.nQ; i++) sk += `<div style="display:flex;align-items:center;gap:8px"><b style="min-width:30px">${ar(i + 1)}</b><input type="text" list="skList" data-sk="${i}" value="${esc(S.skills[i] || '')}" placeholder="المهارة" style="flex:1;padding:6px 10px"></div>`;
+  $('skgrid').innerHTML = sk; skDL();
   const missing = []; for (let i = 0; i < S.nQ; i++) if (!(S.key[i] >= 0)) missing.push(i + 1);
   $('keyMsg').innerHTML = missing.length ? `<div class="msg w">لم تُحدَّد إجابة ${missing.length === S.nQ ? 'أي سؤال بعد' : 'الأسئلة: ' + missing.map(ar).join('، ')}</div>` : `<div class="msg s">✓ مفتاح الإجابة مكتمل (${ar(S.nQ)} سؤالاً — الدرجة الكلية ${ar(totalPts())})</div>`;
 }
@@ -623,7 +642,8 @@ function drawOverlay() {
 }
 $('rSave').onclick = () => {
   let name = $('rName').value.trim();
-  if (!name) name = 'طالب ' + ar(S.results.length + 1);
+  if (!name) { $('rName').focus(); $('rName').style.borderColor = 'var(--bad)'; return toast('اكتب اسم الطالب أو اختره من الكشف أولاً'); }
+  $('rName').style.borderColor = '';
   const replaced = graded(name);
   S.results = S.results.filter(x => x.name !== name);
   S.results.push({ name, answers: cur.answers.slice(), score: cur.score, total: cur.total, t: Date.now() });
@@ -641,7 +661,7 @@ function renderResults() {
   const avg = n ? sc.reduce((a, b) => a + b, 0) / n : 0;
   const fmt = v => ar(Math.round(v * 10) / 10);
   $('stats').innerHTML = [['عدد الأوراق', ar(n)], ['المتوسط', n ? fmt(avg) + ' / ' + ar(tot) : '—'], ['أعلى درجة', n ? fmt(Math.max(...sc)) : '—'], ['أدنى درجة', n ? fmt(Math.min(...sc)) : '—']].map(([a, b]) => `<div class="stat"><b>${b}</b><span>${a}</span></div>`).join('');
-  $('resTable').innerHTML = n ? `<tr><th>م</th><th>الاسم</th><th>الدرجة</th><th>النسبة</th><th></th></tr>` + R.map((r, i) => `<tr><td>${ar(i + 1)}</td><td>${esc(r.name || '')}</td><td><b>${fmt(sc[i])}</b> / ${ar(tot)}</td><td>${ar(pct(sc[i], tot))}٪</td><td><button class="x" data-t="${r.t}" title="حذف">×</button></td></tr>`).join('') : '<tr><td class="mut">لا توجد نتائج بعد. ابدأ من تبويب «التصحيح».</td></tr>';
+  $('resTable').innerHTML = n ? `<tr><th>م</th><th>الاسم</th><th>الدرجة</th><th>النسبة</th><th>${S.skills.some(Boolean) ? 'المهارات الضعيفة' : 'الأسئلة الخاطئة'}</th><th></th></tr>` + R.map((r, i) => { const w = weak(r); return `<tr><td>${ar(i + 1)}</td><td>${esc(r.name || '')}</td><td><b>${fmt(sc[i])}</b> / ${ar(tot)}</td><td>${ar(pct(sc[i], tot))}٪</td><td style="font-size:13px;color:${w.length ? 'var(--bad)' : 'var(--ok)'}">${w.length ? w.map(esc).join('، ') : 'متقن ✓'}</td><td><button class="x" data-t="${r.t}" title="حذف">×</button></td></tr>`; }).join('') : '<tr><td class="mut">لا توجد نتائج بعد. ابدأ من تبويب «التصحيح».</td></tr>';
   let h = '';
   if (n) for (let i = 0; i < S.nQ; i++) {
     const cnt = Array(S.nC).fill(0); let blank = 0, ok = 0;
@@ -650,22 +670,44 @@ function renderResults() {
     h += `<div class="ia"><b>${ar(i + 1)}</b><div class="bar ${p < 50 ? 'low' : ''}"><i style="width:${p}%"></i></div><span class="pc">${ar(p)}٪</span><span class="dist">${cnt.map((c, k) => `${LETTERS[k]}${k === S.key[i] ? '✓' : ''}:${ar(c)}`).join(' ')}${blank ? ' —:' + ar(blank) : ''}</span></div>`;
   }
   $('itemAn').innerHTML = h || '<p class="mut">يظهر التحليل بعد تصحيح الأوراق.</p>';
+  const SK = {}; for (let i = 0; i < S.nQ; i++) { const k = S.skills[i]; if (!k || !(S.key[i] >= 0)) continue; SK[k] = SK[k] || { ok: 0, all: 0, st: [] }; }
+  R.forEach(r => { const per = {}; for (let i = 0; i < S.nQ; i++) { const k = S.skills[i]; if (!SK[k]) continue; per[k] = per[k] || [0, 0]; per[k][1]++; if (r.answers[i] === S.key[i]) per[k][0]++; } Object.keys(per).forEach(k => { SK[k].ok += per[k][0]; SK[k].all += per[k][1]; if (per[k][0] / per[k][1] < 0.5) SK[k].st.push(r.name); }); });
+  const ks = Object.keys(SK);
+  $('skAn').innerHTML = !ks.length ? '<p class="mut">لمعرفة المهارات الضعيفة: من تبويب «الإعداد» افتح «🎯 مهارة كل سؤال» واكتب مهارة كل سؤال.</p>' : !n ? '<p class="mut">يظهر بعد تصحيح الأوراق.</p>' : ks.map(k => { const p = pct(SK[k].ok, SK[k].all); return `<div class="ia"><b style="min-width:90px">${esc(k)}</b><div class="bar ${p < 50 ? 'low' : ''}"><i style="width:${p}%"></i></div><span class="pc">${ar(p)}٪</span></div><div style="font-size:13px;margin:-4px 0 10px;color:${SK[k].st.length ? 'var(--bad)' : 'var(--ok)'}">${SK[k].st.length ? 'يحتاج دعم: ' + SK[k].st.map(esc).join('، ') : 'الكل متقن ✓'}</div>`; }).join('');
 }
 function rescore(r) { let s = 0; for (let i = 0; i < S.nQ; i++) if (S.key[i] >= 0 && r.answers[i] === S.key[i]) s += +(S.pts[i] ?? 1); return s; }
 function esc(t) { return String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 $('resTable').onclick = e => { const b = e.target.closest('.x'); if (!b) return; S.results = S.results.filter(r => r.t !== +b.dataset.t); save(); renderResults(); toast('حُذفت النتيجة'); };
 function table(sep) {
   const tot = totalPts();
-  const head = ['م', 'الاسم', 'الدرجة', 'من', 'النسبة %']; for (let i = 0; i < S.nQ; i++) head.push('س' + (i + 1));
-  const rows = [head, ['', 'مفتاح الإجابة', '', '', ''].concat(Array.from({ length: S.nQ }, (_, i) => S.key[i] >= 0 ? LETTERS[S.key[i]] : ''))];
-  sorted().forEach((r, i) => { const s = rescore(r); rows.push([i + 1, r.name || '', s, tot, pct(s, tot)].concat(r.answers.slice(0, S.nQ).map(L))); });
+  const head = ['م', 'الاسم', 'الدرجة', 'من', 'النسبة %', 'يحتاج دعم في']; for (let i = 0; i < S.nQ; i++) head.push('س' + (i + 1));
+  const rows = [head, ['', 'مفتاح الإجابة', '', '', '', ''].concat(Array.from({ length: S.nQ }, (_, i) => S.key[i] >= 0 ? LETTERS[S.key[i]] : ''))];
+  sorted().forEach((r, i) => { const s = rescore(r); rows.push([i + 1, r.name || '', s, tot, pct(s, tot), weak(r).join('، ')].concat(r.answers.slice(0, S.nQ).map(L))); });
   return rows.map(r => r.map(v => { v = String(v); return sep === ',' && /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(sep)).join('\r\n');
 }
 $('exCsv').onclick = () => { if (!S.results.length) return toast('لا توجد نتائج'); offer(fname(' - النتائج.csv'), '﻿' + table(','), 'exMsg'); };
 $('cpRes').onclick = async () => { if (!S.results.length) return toast('لا توجد نتائج'); try { await navigator.clipboard.writeText(table('\t')); toast('نُسخت النتائج — الصقها في Excel'); } catch (e) { toast('تعذّر النسخ'); } };
 
-function init() { ['school', 'title', 'cls', 'roster'].forEach(f => $(f).value = S[f]); $('nQ').value = ar(S.nQ); $('nC').value = S.nC; renderKey(); hdr(); }
+const QPK = 'omr-qpaper-v1';
+function qpLoad() { try { return JSON.parse(localStorage.getItem(QPK) || '[]'); } catch (e) { return []; } }
+function qpShow() { const A = qpLoad(); $('qpBox').classList.toggle('hidden', !A.length); $('qpClear').classList.toggle('hidden', !A.length); $('qpBox').innerHTML = A.map(u => `<img src="${u}" style="width:100%;display:block;margin-bottom:6px;border-radius:8px">`).join(''); }
+function shrink(f) { return new Promise(res => { const i = new Image(), u = URL.createObjectURL(f); i.onload = () => { const W = Math.min(1100, i.width), c = document.createElement('canvas'); c.width = W; c.height = Math.round(i.height * W / i.width); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(u); res(c.toDataURL('image/jpeg', 0.72)); }; i.onerror = () => res(null); i.src = u; }); }
+$('qpFile').onchange = async e => { const A = qpLoad(); for (const f of e.target.files) { const d = await shrink(f); if (d) A.push(d); } try { localStorage.setItem(QPK, JSON.stringify(A)); } catch (er) { toast('الصور كبيرة — تظهر الآن ولن تُحفظ'); } qpShow(); if (!qpLoad().length && A.length) { $('qpBox').classList.remove('hidden'); $('qpBox').innerHTML = A.map(u => `<img src="${u}" style="width:100%;display:block;margin-bottom:6px">`).join(''); } e.target.value = ''; toast('✓ أُضيفت ورقة الأسئلة — اقرأ كل سؤال واكتب مهارته'); };
+$('qpClear').onclick = () => { try { localStorage.removeItem(QPK); } catch (e) {} qpShow(); };
+$('qaGo').onclick = () => { const f = parseInt(toLat($('qaF').value)), t = parseInt(toLat($('qaT').value)) || f, sk = $('qaS').value.trim(); if (!f || !sk || f > S.nQ) return toast('اكتب رقم السؤال والمهارة'); for (let i = Math.max(1, Math.min(f, t)); i <= Math.min(S.nQ, Math.max(f, t)); i++) S.skills[i - 1] = sk; save(); renderKey(); $('qaF').value = ''; $('qaT').value = ''; toast('✓ طُبّقت المهارة'); };
+function skDL() { $('skList').innerHTML = [...new Set(S.skills.filter(Boolean))].map(x => `<option value="${esc(x)}">`).join(''); }
+$('skgrid').addEventListener('input', e => { const t = e.target.closest('[data-sk]'); if (!t) return; S.skills[+t.dataset.sk] = t.value.trim(); save(); });
+$('skgrid').addEventListener('change', skDL);
+$('impNames').onclick = () => { let t = ''; try { t = JSON.parse(localStorage.getItem('tmz-names') || '""') || ''; } catch (e) {} const N = String(t).split('\n').map(x => x.trim()).filter(Boolean); if (!N.length) return toast('ما فيه أسماء في «قائمة طلابي» بمنصة التميز'); const cur = roster(); N.forEach(n => { if (!cur.includes(n)) cur.push(n); }); S.roster = cur.join('\n'); $('roster').value = S.roster; save(); toast('✓ جُلب ' + ar(N.length) + ' اسم'); };
+function weak(r) {
+  const has = S.skills.some(Boolean), m = {};
+  for (let i = 0; i < S.nQ; i++) { if (!(S.key[i] >= 0)) continue; const k = has ? (S.skills[i] || 'س' + ar(i + 1)) : 'س' + ar(i + 1); m[k] = m[k] || [0, 0]; m[k][1]++; if (r.answers[i] === S.key[i]) m[k][0]++; }
+  return Object.keys(m).filter(k => m[k][0] / m[k][1] < 0.5);
+}
+function init() { if (!S.roster) { try { const t = JSON.parse(localStorage.getItem('tmz-names') || '""'); if (t) { S.roster = String(t).trim(); save(); } } catch (e) {} }
+  ['school', 'title', 'cls', 'roster'].forEach(f => $(f).value = S[f]); $('nQ').value = ar(S.nQ); $('nC').value = S.nC; renderKey(); hdr(); }
 init();
+qpShow();
 tab(S.key.filter(k => k >= 0).length ? 'scan' : 'setup');
 })();
 </script>
