@@ -471,7 +471,13 @@ const OMR = (() => {
     const all = qf.flat().sort((a, b) => a - b);
     const base = all[Math.floor(all.length * 0.3)];
     const T = Math.max(0.2, base + 0.14);
-    const answers = qf.map(fs => decide(fs, T));
+    let answers = qf.map(fs => decide(fs, T));
+    // الطالب رسم دائرة حول الخيار بدل التظليل: نفحص حلقة حول الدائرة (يمين وتحت فقط لتجنّب نص السؤال والبديل)
+    if (PP) {
+      const dk = (sx, sy) => { const [u, v] = H(sx, sy), xi = Math.round(u), yi = Math.round(v); if (xi < 0 || yi < 0 || xi >= w || yi >= h) return 0; return gray[yi * w + xi] < mean(xi, yi) * 0.7 ? 1 : 0; };
+      const ring = (x, y) => { let hit = 0, n = 0; for (let a = -20; a <= 110; a += 10) { const t = a * Math.PI / 180; let d = 0; for (let r = 3.8; r <= 5.61; r += 0.3) if (dk(x + r * Math.cos(t), y + r * Math.sin(t))) { d = 1; break; } hit += d; n++; } return hit / n; };
+      answers = answers.map((a, i) => { if (a !== -1) return a; const rs = PP[i].map(([x, y]) => ring(x, y)), ix = rs.map((_, k) => k).sort((p, q) => rs[q] - rs[p]); return rs[ix[0]] >= 0.55 && (rs.length < 2 || rs[ix[1]] < 0.35) ? ix[0] : a; });
+    }
     return { ok: true, H, answers, fills: qf, T, rotation: best.r, corners: best.dst, m: mi, pos: PP };
   }
 
