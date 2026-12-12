@@ -766,7 +766,7 @@ function init() { if (!S.roster) { try { const t = JSON.parse(localStorage.getIt
   ['school', 'title', 'cls', 'roster'].forEach(f => $(f).value = S[f]); $('nQ').value = ar(S.nQ); $('nC').value = S.nC; renderKey(); hdr(); }
 init();
 qpShow();
-tab(S.key.filter(k => k >= 0).length ? 'scan' : 'setup');
+{ const ht = (location.hash.match(/^#(scan|results|setup|sheet)$/) || [])[1]; tab(ht || (S.key.filter(k => k >= 0).length ? 'scan' : 'setup')); }
 })();
 </script>
 </body>
