@@ -185,6 +185,7 @@ td .x{border:0;background:none;color:var(--bad);cursor:pointer;font-size:18px}
       <div class="row">
         <label class="f"><span>اسم الطالب</span><input type="text" id="rName" placeholder="اكتب اسم الطالب"></label>
       </div>
+      <div id="rModel" class="hidden" style="margin:4px 0 10px"><span class="mut" style="font-size:14px">نموذج الورقة:</span> <span id="rModelBtns"></span></div>
       <div class="row">
         <button class="btn p" id="rSave">✓ حفظ النتيجة</button>
         <button class="btn" id="rSkip">تجاهل</button>
@@ -215,6 +216,25 @@ td .x{border:0;background:none;color:var(--bad);cursor:pointer;font-size:18px}
     </div>
     <div id="exMsg"></div>
     <div style="overflow-x:auto;margin-top:10px"><table id="resTable"></table></div>
+  </div>
+  <div class="card">
+    <h2>📤 رصد الدرجات في نور</h2>
+    <p class="mut" style="margin-top:-4px">الدرجة في نور من: <input type="text" id="noorMax" inputmode="decimal" style="width:70px;display:inline-block;padding:6px"> <span id="noorHint"></span></p>
+    <div class="row"><button class="btn p" id="noorCp">١. انسخ الدرجات</button><button class="btn" id="noorBm">٢. انسخ زر «رصد نور» (مرة وحدة)</button></div>
+    <details style="margin-top:8px"><summary style="cursor:pointer;font-weight:700">طريقة الرصد</summary><ol style="line-height:1.9;padding-inline-start:22px;margin:6px 0 0">
+      <li><b>أول مرة فقط:</b> اضغط «انسخ زر رصد نور»، ثم في سفاري أضف أي صفحة للمفضلة، وعدّل المفضلة: غيّر الاسم إلى «رصد نور» والصق الكود مكان الرابط.</li>
+      <li>اضغط «انسخ الدرجات».</li>
+      <li>افتح نور ← صفحة إدخال درجات الفصل والمادة.</li>
+      <li>افتح المفضلة واضغط «رصد نور» — تتعبأ الدرجات أمام أسماء الطلاب وتتلوّن بالأخضر.</li>
+      <li><b>راجع الدرجات</b> ثم اضغط «حفظ» في نور.</li></ol></details>
+    <div id="noorMsg"></div>
+  </div>
+  <div class="card">
+    <h2>💬 إرسال النتائج لأولياء الأمور</h2>
+    <p class="mut" style="margin-top:-4px">رسالة لكل طالب بدرجته عبر واتساب — اختر ولي الأمر من جهات الاتصال.</p>
+    <label class="f"><span>نص الرسالة</span><textarea id="parTpl" rows="4"></textarea></label>
+    <p class="mut" style="font-size:13px;margin:4px 0 8px">{الاسم} {الدرجة} {النسبة} {الاختبار} {الملاحظة}</p>
+    <div id="parList"></div>
   </div>
   <div class="card">
     <h2>تحليل المهارات</h2>
@@ -472,7 +492,7 @@ const {ar, LETTERS, qPos, idPos, G} = OMR;
 const $ = id => document.getElementById(id);
 const KEY = 'omr-school-v1';
 let S = load();
-function defaults() { return { school: 'المدرسة المحمدية الابتدائية', title: '', cls: '', nQ: 20, nC: 4, key: [], pts: [], skills: [], roster: '', results: [] }; }
+function defaults() { return { school: 'المدرسة المحمدية الابتدائية', title: '', cls: '', nQ: 20, nC: 4, key: [], pts: [], skills: [], roster: '', results: [], models: [], assign: {}, noorMax: 0 }; }
 function load() { try { const v = JSON.parse(localStorage.getItem(KEY)); if (v && v.key) return Object.assign(defaults(), v); } catch (e) {} return defaults(); }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 const toast = t => { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('on'), 2200); };
@@ -603,6 +623,7 @@ function showResult() {
   const nextName = names.find(n => !graded(n)) || '';
   $('rPick').innerHTML = '<option value="">— اختر —</option>' + names.map(n => `<option value="${esc(n)}" ${n === nextName ? 'selected' : ''}>${graded(n) ? '✓ ' : ''}${esc(n)}</option>`).join('');
   $('rName').value = nextName;
+  $('rModel').classList.toggle('hidden', !MN()); if (MN()) { cur.m = S.assign[nextName] ?? cur.m ?? 0; setModel(cur.m); }
   const warn = [];
   const blanks = cur.answers.map((a, i) => a === -1 ? i + 1 : 0).filter(Boolean), mult = cur.answers.map((a, i) => a === -2 ? i + 1 : 0).filter(Boolean);
   if (mult.length) warn.push('تظليل أكثر من إجابة في: ' + mult.map(ar).join('، '));
@@ -613,13 +634,13 @@ function showResult() {
   updRes(); drawOverlay();
 }
 function updRes() {
-  const pts = []; for (let i = 0; i < S.nQ; i++) pts.push(+(S.pts[i] ?? 1));
-  let sc = 0; cur.answers.forEach((a, i) => { if (S.key[i] >= 0 && a === S.key[i]) sc += pts[i]; });
+  const pts = curPts(), K = curKey();
+  let sc = 0; cur.answers.forEach((a, i) => { if (K[i] >= 0 && a === K[i]) sc += pts[i]; });
   cur.score = sc; cur.total = totalPts();
   $('rScore').textContent = ar(sc); $('rTotal').textContent = '/ ' + ar(cur.total); $('rPct').textContent = ar(pct(sc, cur.total)) + '٪';
   let h = '';
   for (let i = 0; i < S.nQ; i++) {
-    const a = cur.answers[i], k = S.key[i], ok = k >= 0 && a === k;
+    const a = cur.answers[i], k = K[i], ok = k >= 0 && a === k;
     h += `<div class="kq ${ok ? 'right' : 'wrong'}"><b>${ar(i + 1)}</b>`;
     for (let c = 0; c < S.nC; c++) { const cls = a === c ? (ok ? 'ok' : 'bad') : (a === -2 && cur.r.fills[i][c] >= cur.r.T ? 'bad' : ''); h += `<button class="ch ${cls} ${k === c ? 'key' : ''}" data-q="${i}" data-k="${c}">${LETTERS[c]}</button>`; }
     h += '</div>';
@@ -632,8 +653,9 @@ function drawOverlay() {
   const x = c.getContext('2d'); x.drawImage(src, 0, 0);
   const H = cur.r.H, [p0, p1] = [H(0, 0), H(10, 0)], mm = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) / 10;
   x.lineWidth = Math.max(2, mm * 0.6);
+  const K = curKey();
   for (let i = 0; i < S.nQ; i++) {
-    const a = cur.answers[i], k = S.key[i];
+    const a = cur.answers[i], k = K[i];
     const circ = (kk, col, fill) => { const [u, v] = H(...qPos(i, kk)); x.beginPath(); x.arc(u, v, mm * 3.6, 0, 7); if (fill) { x.fillStyle = col; x.fill(); } x.strokeStyle = col; x.stroke(); };
     if (a >= 0) { if (a === k) circ(a, 'rgba(21,128,61,.35)', true); else circ(a, 'rgba(185,28,28,.35)', true); }
     if (k >= 0 && a !== k) circ(k, '#15803d', false);
@@ -646,12 +668,13 @@ $('rSave').onclick = () => {
   $('rName').style.borderColor = '';
   const replaced = graded(name);
   S.results = S.results.filter(x => x.name !== name);
-  S.results.push({ name, answers: cur.answers.slice(), score: cur.score, total: cur.total, t: Date.now() });
+  S.results.push({ name, answers: MN() ? toCanon(cur.answers, cur.m || 0) : cur.answers.slice(), m: MN() ? MN()[cur.m || 0].n : undefined, score: cur.score, total: cur.total, t: Date.now() });
   save(); toast((replaced ? '✓ استُبدلت نتيجة ' : '✓ حُفظت نتيجة ') + name);
   next();
 };
 $('rSkip').onclick = () => next();
-$('rPick').onchange = () => { $('rName').value = $('rPick').value; };
+$('rPick').onchange = () => { $('rName').value = $('rPick').value; if (MN() && S.assign[$('rPick').value] != null) setModel(S.assign[$('rPick').value]); };
+$('rModelBtns').onclick = e => { const b = e.target.closest('[data-rm]'); if (b) setModel(+b.dataset.rm); };
 
 // ---------- results ----------
 function sorted() { const ns = roster(); const ix = r => { const i = ns.indexOf(r.name); return i < 0 ? 9999 : i; }; return S.results.slice().sort((a, b) => ix(a) - ix(b) || a.t - b.t); }
@@ -699,11 +722,46 @@ function skDL() { $('skList').innerHTML = [...new Set(S.skills.filter(Boolean))]
 $('skgrid').addEventListener('input', e => { const t = e.target.closest('[data-sk]'); if (!t) return; S.skills[+t.dataset.sk] = t.value.trim(); save(); });
 $('skgrid').addEventListener('change', skDL);
 $('impNames').onclick = () => { let t = ''; try { t = JSON.parse(localStorage.getItem('tmz-names') || '""') || ''; } catch (e) {} const N = String(t).split('\n').map(x => x.trim()).filter(Boolean); if (!N.length) return toast('ما فيه أسماء في «قائمة طلابي» بمنصة التميز'); const cur = roster(); N.forEach(n => { if (!cur.includes(n)) cur.push(n); }); S.roster = cur.join('\n'); $('roster').value = S.roster; save(); toast('✓ جُلب ' + ar(N.length) + ' اسم'); };
+
+// ---- رصد نور + أولياء الأمور ----
+const NOOR_BM = 'javascript:' + encodeURIComponent("(async()=>{const N=s=>String(s).replace(/[\u064b-\u0652\u0640]/g,'').replace(/[\u0623\u0625\u0622]/g,'\u0627').replace(/\u0629/g,'\u0647').replace(/\u0649/g,'\u064a').replace(/[^\u0621-\u064a ]/g,' ').split(/\\s+/).filter(w=>w&&w!=='\u0628\u0646'&&w!=='\u0628\u0646\u062a').map(w=>w.replace(/^\u0627\u0644/,''));let t='';try{t=await navigator.clipboard.readText()}catch(e){}if(!t||t.indexOf('TMZG:')!==0)t=prompt('\u0627\u0644\u0635\u0642 \u0627\u0644\u062f\u0631\u062c\u0627\u062a \u0627\u0644\u0645\u0646\u0633\u0648\u062e\u0629 \u0645\u0646 \u0627\u0644\u0645\u0635\u062d\u062d \u0627\u0644\u0622\u0644\u064a:');if(!t)return;let D;try{D=JSON.parse(t.replace(/^TMZG:/,''))}catch(e){return alert('\u0627\u0644\u0646\u0635 \u063a\u064a\u0631 \u0635\u062d\u064a\u062d \u2014 \u0627\u0646\u0633\u062e \u0627\u0644\u062f\u0631\u062c\u0627\u062a \u0645\u0646 \u0627\u0644\u0645\u0635\u062d\u062d \u0627\u0644\u0622\u0644\u064a \u0623\u0648\u0644\u0627\u064b')}const docs=[document];document.querySelectorAll('iframe,frame').forEach(f=>{try{f.contentDocument&&docs.push(f.contentDocument)}catch(e){}});const sel='input[type=text]:not([disabled]):not([readonly]),input[type=number]:not([disabled]):not([readonly]),input:not([type]):not([disabled]):not([readonly])';let rows=[];docs.forEach(d=>d.querySelectorAll('tr').forEach(r=>{const I=[...r.querySelectorAll(sel)];if(I.length&&!r.querySelector('tr'))rows.push({r,I,w:N(r.innerText)})}));if(!rows.length)return alert('\u0645\u0627 \u0644\u0642\u064a\u062a \u062e\u0627\u0646\u0627\u062a \u062f\u0631\u062c\u0627\u062a \u0641\u064a \u0627\u0644\u0635\u0641\u062d\u0629 \u2014 \u0627\u0641\u062a\u062d \u0635\u0641\u062d\u0629 \u0625\u062f\u062e\u0627\u0644 \u0627\u0644\u062f\u0631\u062c\u0627\u062a \u0641\u064a \u0646\u0648\u0631');let col=0;if(rows.some(x=>x.I.length>1)){const c=prompt('\u0643\u0644 \u0637\u0627\u0644\u0628 \u0644\u0647 \u0623\u0643\u062b\u0631 \u0645\u0646 \u062e\u0627\u0646\u0629. \u0631\u0642\u0645 \u0627\u0644\u062e\u0627\u0646\u0629 \u0627\u0644\u0645\u0637\u0644\u0648\u0628\u0629 (\u0661 = \u0623\u0648\u0644 \u062e\u0627\u0646\u0629 \u0645\u0646 \u0627\u0644\u064a\u0645\u064a\u0646):','1');if(!c)return;col=Math.max(0,parseInt(String(c).replace(/[\u0660-\u0669]/g,d=>'\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669'.indexOf(d)))-1||0)}let ok=0,miss=[];D.g.forEach(([nm,v])=>{const a=N(nm);let best=null,bs=0;rows.forEach(x=>{let s=0;a.forEach((w,i)=>{if(x.w.includes(w))s+=i===0?2:1});if(s>bs){bs=s;best=x}});if(best&&bs>=Math.min(3,a.length+1)&&best.I[col]){const el=best.I[col];el.focus();el.value=v;['input','change','blur'].forEach(e=>el.dispatchEvent(new Event(e,{bubbles:true})));el.style.background='#c8f0d4';ok++}else miss.push(nm)});alert('\u2713 \u062a\u0645 \u0631\u0635\u062f '+ok+' \u0645\u0646 '+D.g.length+(miss.length?'\\n\u0644\u0645 \u0623\u062c\u062f: '+miss.join('\u060c '):'')+'\\n\\n\u0631\u0627\u062c\u0639 \u0627\u0644\u062f\u0631\u062c\u0627\u062a \u062b\u0645 \u0627\u0636\u063a\u0637 \u00ab\u062d\u0641\u0638\u00bb \u0641\u064a \u0646\u0648\u0631.')})()");
+const PAR_DEF = 'السلام عليكم ورحمة الله وبركاته\nولي أمر الطالب/ {الاسم} المحترم\nنفيدكم بدرجة ابنكم في {الاختبار}: {الدرجة} ({النسبة})\n{الملاحظة}\nشاكرين تعاونكم 🌹';
+const noorVal = (sc, tot) => { const mx = +S.noorMax || tot; return Math.round(sc / tot * mx * 2) / 2; };
+function renderOut() {
+  const R = sorted(), tot = totalPts();
+  $('noorMax').value = S.noorMax ? ar(S.noorMax) : ''; $('noorMax').placeholder = ar(tot); $('noorHint').textContent = '(درجة الاختبار ' + ar(tot) + ')';
+  if (!$('parTpl').value) $('parTpl').value = S.parTpl || PAR_DEF;
+  const msg = r => { const sc = rescore(r), p = pct(sc, tot); return $('parTpl').value.replace(/{الاسم}/g, r.name || '').replace(/{الدرجة}/g, ar(sc) + ' من ' + ar(tot)).replace(/{النسبة}/g, ar(p) + '٪').replace(/{الاختبار}/g, S.title || 'الاختبار').replace(/{الملاحظة}/g, p >= 90 ? 'أداء متميز، بارك الله فيه.' : p >= 60 ? 'أداء جيد، ونأمل منه المزيد.' : 'يحتاج إلى متابعة ومراجعة الدروس، ونأمل تعاونكم.'); };
+  $('parList').innerHTML = R.length ? R.map((r, i) => `<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #eee"><span style="flex:1"><b>${esc(r.name || '')}</b> <span class="mut">${ar(rescore(r))} / ${ar(tot)}</span></span><button class="btn" data-wa="${i}" style="padding:6px 12px;background:#25d366;color:#fff;border-color:#25d366">💬 واتساب</button><button class="btn" data-pc="${i}" style="padding:6px 10px">نسخ</button></div>`).join('') : '<p class="mut">صحّح أوراق الطلاب أولاً.</p>';
+  $('parList').onclick = async e => { const b = e.target.closest('[data-wa],[data-pc]'); if (!b) return; const r = R[+(b.dataset.wa ?? b.dataset.pc)], t = msg(r); if (b.dataset.wa != null) { window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank'); b.textContent = '✓ أُرسلت'; } else { try { await navigator.clipboard.writeText(t); toast('نُسخت رسالة ' + r.name); } catch (er) { toast('تعذّر النسخ'); } } };
+}
+$('parTpl').oninput = () => { S.parTpl = $('parTpl').value; save(); };
+$('noorMax').onchange = () => { S.noorMax = +toLat($('noorMax').value) || 0; save(); renderOut(); };
+$('noorCp').onclick = async () => { const R = sorted(), tot = totalPts(); if (!R.length) return toast('لا توجد نتائج'); const t = 'TMZG:' + JSON.stringify({ g: R.map(r => [r.name, noorVal(rescore(r), tot)]) });
+  try { await navigator.clipboard.writeText(t); $('noorMsg').innerHTML = `<div class="msg s">✓ نُسخت درجات ${ar(R.length)} طالب${S.noorMax ? ' (من ' + ar(S.noorMax) + ')' : ''}. افتح نور واضغط «رصد نور» من المفضلة.</div>`; } catch (e) { $('noorMsg').innerHTML = `<textarea rows="3" style="width:100%" readonly>${esc(t)}</textarea><p class="mut">انسخ النص أعلاه يدوياً.</p>`; } };
+$('noorBm').onclick = async () => { try { await navigator.clipboard.writeText(NOOR_BM); toast('✓ نُسخ كود «رصد نور» — الصقه في رابط المفضلة'); } catch (e) { $('noorMsg').innerHTML = `<textarea rows="3" style="width:100%" readonly>${esc(NOOR_BM)}</textarea><p class="mut">انسخ الكود أعلاه والصقه مكان رابط المفضلة.</p>`; } };
+const _RR = renderResults; renderResults = function () { _RR(); renderOut(); };
 function weak(r) {
   const has = S.skills.some(Boolean), m = {};
   for (let i = 0; i < S.nQ; i++) { if (!(S.key[i] >= 0)) continue; const k = has ? (S.skills[i] || 'س' + ar(i + 1)) : 'س' + ar(i + 1); m[k] = m[k] || [0, 0]; m[k][1]++; if (r.answers[i] === S.key[i]) m[k][0]++; }
   return Object.keys(m).filter(k => m[k][0] / m[k][1] < 0.5);
 }
+// ---- نماذج أ/ب/ج (من منصة التميز) ----
+const MN = () => S.models && S.models.length > 1 ? S.models : null;
+const mKey = m => { const M = MN()[m]; return M.perm.map((qi, p) => M.opt[p].indexOf(S.key[qi])); };
+const curKey = () => MN() ? mKey(cur.m || 0) : S.key;
+const curPts = () => { const P = []; for (let i = 0; i < S.nQ; i++) P.push(+(S.pts[MN() ? MN()[cur.m || 0].perm[i] : i] ?? 1)); return P; };
+const toCanon = (A, m) => { const M = MN()[m], out = Array(S.nQ).fill(-1); M.perm.forEach((qi, p) => { const a = A[p]; out[qi] = a >= 0 ? M.opt[p][a] : a; }); return out; };
+function setModel(m) { cur.m = m; $('rModelBtns').innerHTML = MN().map((M, i) => `<button class="btn${i === m ? ' p' : ''}" data-rm="${i}" style="padding:6px 14px">${M.n}</button>`).join(' '); updRes(); drawOverlay(); }
+function importTmz() {
+  const m = location.hash.match(/tmz=([^&]+)/); if (!m) return;
+  history.replaceState(null, '', location.pathname);
+  let P; try { P = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { return toast('تعذّر قراءة الاختبار'); }
+  if (S.results.length && !confirm('استيراد «' + P.title + '» من منصة التميز؟\nسيُستبدل الاختبار الحالي ونتائجه (' + ar(S.results.length) + ' ورقة).')) return;
+  Object.assign(S, { title: P.title || '', nQ: P.nQ, nC: Math.max(2, Math.min(4, P.nC)), key: P.key.slice(), pts: [], skills: [], results: [], models: P.models || [], assign: P.assign || {}, cls: P.cls || S.cls });
+  if (P.roster) S.roster = P.roster; save(); toast('✓ وصل الاختبار من منصة التميز' + (MN() ? ' (' + ar(S.models.length) + ' نماذج)' : ''));
+}
+importTmz();
 function init() { if (!S.roster) { try { const t = JSON.parse(localStorage.getItem('tmz-names') || '""'); if (t) { S.roster = String(t).trim(); save(); } } catch (e) {} }
   ['school', 'title', 'cls', 'roster'].forEach(f => $(f).value = S[f]); $('nQ').value = ar(S.nQ); $('nC').value = S.nC; renderKey(); hdr(); }
 init();
