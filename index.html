@@ -465,6 +465,9 @@ const OMR = (() => {
     // ورقة أسئلة بتخطيط خاص (من منصة التميز): تحديد النموذج من المربع الصغير أعلى الورقة
     let mi = null, PP = null;
     if (cfg.layouts && cfg.layouts.length) { let bd = -1; cfg.layouts.forEach((L, m) => { const d = darkAt(H, 50 + m * 10, 14, 1.6); if (d > bd) { bd = d; mi = m; } }); PP = cfg.layouts[mi]; }
+    // رمز الطالب المطبوع أسفل الورقة (١٠ خانات + خانة تحقق)
+    let sid = null;
+    if (PP) { const bits = []; for (let b = 0; b < 11; b++) bits.push(darkAt(H, 40 + b * 6.2, 283.5, 1.2) > 0.35 ? 1 : 0); const ones = bits.reduce((a, c) => a + c, 0); if (ones && ones % 2 === 1) { let v = 0; for (let b = 0; b < 10; b++) v |= bits[b] << b; if (v > 0) sid = v; } }
     const P = (i, k) => PP ? PP[i][k] : qPos(i, k);
     const qf = [];
     for (let i = 0; i < nQ; i++) { const fs = [], nk = PP ? PP[i].length : nC; for (let k = 0; k < nk; k++) fs.push(fill(...P(i, k))); qf.push(fs); }
@@ -478,7 +481,7 @@ const OMR = (() => {
       const ring = (x, y) => { let hit = 0, n = 0; for (let a = -20; a <= 110; a += 10) { const t = a * Math.PI / 180; let d = 0; for (let r = 3.8; r <= 5.61; r += 0.3) if (dk(x + r * Math.cos(t), y + r * Math.sin(t))) { d = 1; break; } hit += d; n++; } return hit / n; };
       answers = answers.map((a, i) => { if (a !== -1) return a; const rs = PP[i].map(([x, y]) => ring(x, y)), ix = rs.map((_, k) => k).sort((p, q) => rs[q] - rs[p]); return rs[ix[0]] >= 0.55 && (rs.length < 2 || rs[ix[1]] < 0.35) ? ix[0] : a; });
     }
-    return { ok: true, H, answers, fills: qf, T, rotation: best.r, corners: best.dst, m: mi, pos: PP };
+    return { ok: true, H, answers, fills: qf, T, rotation: best.r, corners: best.dst, m: mi, pos: PP, sid };
   }
 
   function grade(answers, key, pts) {
@@ -502,7 +505,7 @@ const {ar, LETTERS, qPos, idPos, G} = OMR;
 const $ = id => document.getElementById(id);
 const KEY = 'omr-school-v1';
 let S = load();
-function defaults() { return { school: 'المدرسة المحمدية الابتدائية', title: '', cls: '', nQ: 20, nC: 4, key: [], pts: [], skills: [], roster: '', results: [], models: [], assign: {}, layouts: [], noorMax: 0 }; }
+function defaults() { return { school: 'المدرسة المحمدية الابتدائية', title: '', cls: '', nQ: 20, nC: 4, key: [], pts: [], skills: [], roster: '', results: [], models: [], assign: {}, layouts: [], ids: [], noorMax: 0 }; }
 function load() { try { const v = JSON.parse(localStorage.getItem(KEY)); if (v && v.key) return Object.assign(defaults(), v); } catch (e) {} return defaults(); }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 const toast = t => { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('on'), 2200); };
@@ -526,7 +529,7 @@ function hdr() { $('hdrTest').textContent = S.title ? '• ' + S.title : ''; }
 
 // ---------- setup ----------
 ['school', 'title', 'cls', 'roster'].forEach(f => { $(f).value = S[f]; $(f).oninput = () => { S[f] = $(f).value; save(); hdr(); }; });
-$('nQ').onchange = () => { let n = parseInt(toLat($('nQ').value)) || 1; n = Math.max(1, Math.min(60, n)); if (n !== S.nQ) { S.layouts = []; S.models = []; } S.nQ = n; $('nQ').value = ar(n); save(); renderKey(); };
+$('nQ').onchange = () => { let n = parseInt(toLat($('nQ').value)) || 1; n = Math.max(1, Math.min(60, n)); if (n !== S.nQ) { S.layouts = []; S.models = []; S.ids = []; } S.nQ = n; $('nQ').value = ar(n); save(); renderKey(); };
 $('nC').onchange = () => { S.nC = +$('nC').value; S.key = S.key.map(k => k >= S.nC ? undefined : k); save(); renderKey(); };
 function renderKey() {
   let h = '', p = '';
@@ -620,7 +623,7 @@ async function next() {
     await new Promise(r => setTimeout(r, 20));
     const r = OMR.analyze(g, w, h, { nQ: S.nQ, nC: S.nC, layouts: S.layouts && S.layouts.length ? S.layouts : null });
     if (!r.ok) { show('start'); $('scanMsg').innerHTML = `<div class="msg e">${r.error}${queue.length ? ` <button class="btn" id="qnext">الورقة التالية</button>` : ''}</div>`; if (queue.length) $('qnext').onclick = next; return; }
-    cur = { canvas: c, r, answers: r.answers.slice(0, S.nQ), pos: r.pos, mAuto: r.m };
+    cur = { canvas: c, r, answers: r.answers.slice(0, S.nQ), pos: r.pos, mAuto: r.m, sid: r.sid };
     showResult();
   } catch (e) { show('start'); $('scanMsg').innerHTML = '<div class="msg e">تعذّر فتح الصورة.</div>'; }
 }
@@ -630,7 +633,8 @@ function showResult() {
   show('res'); $('scanMsg').innerHTML = '';
   const names = roster();
   $('rPickWrap').classList.toggle('hidden', !names.length);
-  const nextName = (MN() && cur.mAuto != null && names.find(n => !graded(n) && S.assign[n] === cur.mAuto)) || names.find(n => !graded(n)) || '';
+  const sidName = cur.sid && S.ids && S.ids[cur.sid - 1] && names.includes(S.ids[cur.sid - 1]) ? S.ids[cur.sid - 1] : '';
+  const nextName = sidName || (MN() && cur.mAuto != null && names.find(n => !graded(n) && S.assign[n] === cur.mAuto)) || names.find(n => !graded(n)) || '';
   $('rPick').innerHTML = '<option value="">— اختر —</option>' + names.map(n => `<option value="${esc(n)}" ${n === nextName ? 'selected' : ''}>${graded(n) ? '✓ ' : ''}${esc(n)}</option>`).join('');
   $('rName').value = nextName;
   $('rModel').classList.toggle('hidden', !MN()); if (MN()) { cur.m = cur.mAuto ?? S.assign[nextName] ?? cur.m ?? 0; setModel(cur.m); }
@@ -638,7 +642,8 @@ function showResult() {
   const blanks = cur.answers.map((a, i) => a === -1 ? i + 1 : 0).filter(Boolean), mult = cur.answers.map((a, i) => a === -2 ? i + 1 : 0).filter(Boolean);
   if (mult.length) warn.push('تظليل أكثر من إجابة في: ' + mult.map(ar).join('، '));
   if (blanks.length) warn.push('بدون إجابة: ' + blanks.map(ar).join('، '));
-  $('rWarn').innerHTML = warn.map(w => `<div class="msg w">${w}</div>`).join('');
+  if (sidName && graded(sidName)) warn.unshift('تنبيه: هذا الطالب مُصحَّح من قبل، الحفظ سيستبدل نتيجته.');
+  $('rWarn').innerHTML = (sidName ? `<div class="msg s">✅ تم التعرف على الطالب تلقائياً من رمز الورقة: <b>${esc(sidName)}</b></div>` : '') + warn.map(w => `<div class="msg w">${w}</div>`).join('');
   $('rQueue').textContent = queue.length ? `متبقٍ ${ar(queue.length)} ورقة` : '';
   $('rSave').textContent = queue.length ? '✓ حفظ والتالية' : '✓ حفظ النتيجة';
   updRes(); drawOverlay();
@@ -768,7 +773,7 @@ function importTmz() {
   history.replaceState(null, '', location.pathname);
   let P; try { P = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { return toast('تعذّر قراءة الاختبار'); }
   if (S.results.length && !confirm('استيراد «' + P.title + '» من منصة التميز؟\nسيُستبدل الاختبار الحالي ونتائجه (' + ar(S.results.length) + ' ورقة).')) return;
-  Object.assign(S, { title: P.title || '', nQ: P.nQ, nC: Math.max(2, Math.min(4, P.nC)), key: P.key.slice(), pts: [], skills: [], results: [], models: P.models || [], assign: P.assign || {}, layouts: P.layouts || [], cls: P.cls || S.cls });
+  Object.assign(S, { title: P.title || '', nQ: P.nQ, nC: Math.max(2, Math.min(4, P.nC)), key: P.key.slice(), pts: [], skills: [], results: [], models: P.models || [], assign: P.assign || {}, layouts: P.layouts || [], ids: P.ids || [], cls: P.cls || S.cls });
   if (P.roster) S.roster = P.roster; save(); toast('✓ وصل الاختبار من منصة التميز' + (MN() ? ' (' + ar(S.models.length) + ' نماذج)' : ''));
 }
 importTmz();
