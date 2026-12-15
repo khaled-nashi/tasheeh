@@ -693,6 +693,7 @@ $('rSave').onclick = () => {
   $('rName').style.borderColor = '';
   const replaced = graded(name);
   S.results = S.results.filter(x => x.name !== name);
+  plog('تصحيح أوراق اختبار ' + TT() + ' إلكترونياً بالمصحّح الآلي', [10, 6]);
   S.results.push({ name, answers: MN() ? toCanon(cur.answers, cur.m || 0) : cur.answers.slice(), m: MN() ? MN()[cur.m || 0].n : undefined, score: cur.score, total: cur.total, t: Date.now() });
   save(); toast((replaced ? '✓ استُبدلت نتيجة ' : '✓ حُفظت نتيجة ') + name);
   next();
@@ -701,6 +702,9 @@ $('rSkip').onclick = () => next();
 $('rPick').onchange = () => { $('rName').value = $('rPick').value; if (MN() && cur.mAuto == null && S.assign[$('rPick').value] != null) setModel(S.assign[$('rPick').value]); };
 $('rModelBtns').onclick = e => { const b = e.target.closest('[data-rm]'); if (b) setModel(+b.dataset.rm); };
 
+// ---- سجل الشواهد التلقائي (مشترك مع منصة التميز) ----
+function plog(t, e) { try { const K = 'tmz-plog', L = JSON.parse(localStorage.getItem(K) || '[]'), day = new Date().toDateString(); t = String(t).slice(0, 140); if (L.some(x => x.t === t && new Date(x.d).toDateString() === day)) return; L.push({ d: Date.now(), e, t }); localStorage.setItem(K, JSON.stringify(L.slice(-600))); } catch (er) {} }
+const TT = () => '«' + (S.title || 'الاختبار') + '»' + (S.cls ? ' – ' + S.cls : '');
 // ---------- results ----------
 function sorted() { const ns = roster(); const ix = r => { const i = ns.indexOf(r.name); return i < 0 ? 9999 : i; }; return S.results.slice().sort((a, b) => ix(a) - ix(b) || a.t - b.t); }
 function renderResults() {
@@ -717,6 +721,7 @@ function renderResults() {
     const p = pct(ok, n);
     h += `<div class="ia"><b>${ar(i + 1)}</b><div class="bar ${p < 50 ? 'low' : ''}"><i style="width:${p}%"></i></div><span class="pc">${ar(p)}٪</span><span class="dist">${cnt.map((c, k) => `${LETTERS[k]}${k === S.key[i] ? '✓' : ''}:${ar(c)}`).join(' ')}${blank ? ' —:' + ar(blank) : ''}</span></div>`;
   }
+  if (n) plog('تحليل نتائج اختبار ' + TT() + ' حسب الأسئلة والمهارات', [9]);
   $('itemAn').innerHTML = h || '<p class="mut">يظهر التحليل بعد تصحيح الأوراق.</p>';
   const SK = {}; for (let i = 0; i < S.nQ; i++) { const k = S.skills[i]; if (!k || !(S.key[i] >= 0)) continue; SK[k] = SK[k] || { ok: 0, all: 0, st: [] }; }
   R.forEach(r => { const per = {}; for (let i = 0; i < S.nQ; i++) { const k = S.skills[i]; if (!SK[k]) continue; per[k] = per[k] || [0, 0]; per[k][1]++; if (r.answers[i] === S.key[i]) per[k][0]++; } Object.keys(per).forEach(k => { SK[k].ok += per[k][0]; SK[k].all += per[k][1]; if (per[k][0] / per[k][1] < 0.5) SK[k].st.push(r.name); }); });
@@ -758,11 +763,12 @@ function renderOut() {
   if (!$('parTpl').value) $('parTpl').value = S.parTpl || PAR_DEF;
   const msg = r => { const sc = rescore(r), p = pct(sc, tot); return $('parTpl').value.replace(/{الاسم}/g, r.name || '').replace(/{الدرجة}/g, ar(sc) + ' من ' + ar(tot)).replace(/{النسبة}/g, ar(p) + '٪').replace(/{الاختبار}/g, S.title || 'الاختبار').replace(/{الملاحظة}/g, p >= 90 ? 'أداء متميز، بارك الله فيه.' : p >= 60 ? 'أداء جيد، ونأمل منه المزيد.' : 'يحتاج إلى متابعة ومراجعة الدروس، ونأمل تعاونكم.'); };
   $('parList').innerHTML = R.length ? R.map((r, i) => `<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #eee"><span style="flex:1"><b>${esc(r.name || '')}</b> <span class="mut">${ar(rescore(r))} / ${ar(tot)}</span></span><button class="btn" data-wa="${i}" style="padding:6px 12px;background:#25d366;color:#fff;border-color:#25d366">💬 واتساب</button><button class="btn" data-pc="${i}" style="padding:6px 10px">نسخ</button></div>`).join('') : '<p class="mut">صحّح أوراق الطلاب أولاً.</p>';
-  $('parList').onclick = async e => { const b = e.target.closest('[data-wa],[data-pc]'); if (!b) return; const r = R[+(b.dataset.wa ?? b.dataset.pc)], t = msg(r); if (b.dataset.wa != null) { window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank'); b.textContent = '✓ أُرسلت'; } else { try { await navigator.clipboard.writeText(t); toast('نُسخت رسالة ' + r.name); } catch (er) { toast('تعذّر النسخ'); } } };
+  $('parList').onclick = async e => { const b = e.target.closest('[data-wa],[data-pc]'); if (!b) return; const r = R[+(b.dataset.wa ?? b.dataset.pc)], t = msg(r); if (b.dataset.wa != null) { plog('إشعار أولياء الأمور بنتائج اختبار ' + TT() + ' عبر واتساب', [2]); window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank'); b.textContent = '✓ أُرسلت'; } else { try { await navigator.clipboard.writeText(t); toast('نُسخت رسالة ' + r.name); } catch (er) { toast('تعذّر النسخ'); } } };
 }
 $('parTpl').oninput = () => { S.parTpl = $('parTpl').value; save(); };
 $('noorMax').onchange = () => { S.noorMax = +toLat($('noorMax').value) || 0; save(); renderOut(); };
 $('noorCp').onclick = async () => { const R = sorted(), tot = totalPts(); if (!R.length) return toast('لا توجد نتائج'); const t = 'TMZG:' + JSON.stringify({ g: R.map(r => [r.name, noorVal(rescore(r), tot)]) });
+  plog('رصد درجات اختبار ' + TT() + ' في نظام نور', [0]);
   try { await navigator.clipboard.writeText(t); $('noorMsg').innerHTML = `<div class="msg s">✓ نُسخت درجات ${ar(R.length)} طالب${S.noorMax ? ' (من ' + ar(S.noorMax) + ')' : ''}. افتح نور واضغط «رصد نور» من المفضلة.</div>`; } catch (e) { $('noorMsg').innerHTML = `<textarea rows="3" style="width:100%" readonly>${esc(t)}</textarea><p class="mut">انسخ النص أعلاه يدوياً.</p>`; } };
 $('noorBm').onclick = async () => { try { await navigator.clipboard.writeText(NOOR_BM); toast('✓ نُسخ كود «رصد نور» — الصقه في رابط المفضلة'); } catch (e) { $('noorMsg').innerHTML = `<textarea rows="3" style="width:100%" readonly>${esc(NOOR_BM)}</textarea><p class="mut">انسخ الكود أعلاه والصقه مكان رابط المفضلة.</p>`; } };
 const _RR = renderResults; renderResults = function () { _RR(); renderOut(); };
@@ -811,13 +817,13 @@ function rpBuild() {
   const css = `@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font-family:Tajawal,"Segoe UI",Tahoma,Arial,sans-serif;direction:rtl;color:#111;font-size:12.5px;line-height:1.6;margin:0;padding:10px}h1{text-align:center;font-size:21px;margin:0}.sub{text-align:center;color:#555;margin:2px 0 10px}h2{font-size:15px;margin:16px 0 6px;padding:4px 8px;background:#e6f5fc;border-right:4px solid #4aa8d8;color:#0b4f6c}table{width:100%;border-collapse:collapse;margin-bottom:6px;page-break-inside:auto}tr{page-break-inside:avoid}th,td{border:1px solid #8cc6e3;padding:5px 6px;vertical-align:top;text-align:right}th{background:#d9f0fb;font-weight:700;color:#0b4f6c}.c{text-align:center}.info th{width:14%}.sig td{border:none;text-align:center;padding-top:22px;width:33%}.bar{position:sticky;top:0;background:#fff;padding:8px 0 10px;text-align:center;border-bottom:1px solid #ddd;margin-bottom:10px}.bar button{font:inherit;font-size:15px;font-weight:700;padding:10px 22px;border-radius:10px;border:0;background:#0f766e;color:#fff}@media print{.bar{display:none}body{padding:0}}`;
   return { body: body.replace(/(<table>)(<tr>(?:<th[^>]*>[\s\S]*?<\/th>)+<\/tr>)/g, '$1<thead>$2</thead>'), css: css + 'thead{display:table-header-group}h2{break-after:avoid;page-break-after:avoid}' };
 }
-$('rpGo').onclick = () => { const P = rpBuild(); if (!P) return toast('صحّح أوراق الطلاب أولاً');
+$('rpGo').onclick = () => { const P = rpBuild(); if (!P) return toast('صحّح أوراق الطلاب أولاً'); plog('إعداد خطة علاجية وإثرائية بناءً على نتائج اختبار ' + TT(), [4, 9]);
   let v = $('rpView'); if (!v) { v = document.createElement('div'); v.id = 'rpView'; document.body.appendChild(v); }
   const sc = P.css.replace('@page{size:A4;margin:12mm}', '').replace(/(^|})\s*([^{}@]+)\{/g, (m, a, sel) => a + sel.split(',').map(x => x.trim() === 'body' ? '#rpDocW' : '#rpDocW ' + x.trim()).join(',') + '{');
   v.innerHTML = `<style>#rpView{position:fixed;inset:0;z-index:9999;background:#fff;overflow:auto;-webkit-overflow-scrolling:touch}#rpView .rpb{position:sticky;top:0;z-index:2;background:#fff;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:10px;border-bottom:1px solid #ddd}#rpView .rpb button{font:inherit;font-weight:700;padding:10px 16px;border-radius:10px;border:1px solid #0f766e;background:#fff;color:#0f766e}#rpView .rpb .p{background:#0f766e;color:#fff}#rpDocW{max-width:800px;margin:0 auto}${sc}@media print{@page{size:A4;margin:12mm}body>*:not(#rpView){display:none!important}#rpView{position:static;overflow:visible}#rpView .rpb{display:none}#rpDocW{max-width:none;padding:0}}</style>
   <div class="rpb"><button class="p" id="rpPr">🖨 طباعة / حفظ PDF</button><button id="rpWd">⬇ Word</button><button id="rpX">✕ إغلاق</button></div><div id="rpDocW">${P.body}</div>`;
   $('rpPr').onclick = () => print(); $('rpWd').onclick = () => $('rpDoc').click(); $('rpX').onclick = () => v.remove(); };
-$('rpDoc').onclick = () => { const P = rpBuild(); if (!P) return toast('صحّح أوراق الطلاب أولاً');
+$('rpDoc').onclick = () => { const P = rpBuild(); if (!P) return toast('صحّح أوراق الطلاب أولاً'); plog('إعداد خطة علاجية وإثرائية بناءً على نتائج اختبار ' + TT(), [4, 9]);
   const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" lang="ar" dir="rtl"><head><meta charset="utf-8"><style>${P.css.replace('@page{size:A4;margin:12mm}', '@page{size:21cm 29.7cm;margin:1.5cm}')}</style></head><body dir="rtl">${P.body.replace(/<\/?thead>/g, "").replace(/<table>|<table class="info">/g, m => m.replace('>', ' border="1" cellspacing="0" cellpadding="5" width="100%">')).replace(/<th/g, '<th bgcolor="#d9f0fb"').replace(/<h2>/g, '<h2 style="background:#e6f5fc">')}</body></html>`;
   offer(fname(' - الخطة العلاجية.doc'), new Blob(['﻿' + html], { type: 'application/msword' }), 'rpMsg'); };
 rpInit();
