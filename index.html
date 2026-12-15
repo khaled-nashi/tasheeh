@@ -219,6 +219,14 @@ td .x{border:0;background:none;color:var(--bad);cursor:pointer;font-size:18px}
     <div id="exMsg"></div>
     <div style="overflow-x:auto;margin-top:10px"><table id="resTable"></table></div>
   </div>
+  <div class="card" style="border:2px solid var(--acc);background:var(--acc2)">
+    <h2 style="margin-top:0">🩺 الخطة العلاجية والإثرائية — تلقائياً</h2>
+    <p class="mut" style="margin-top:-4px">من نتائج التصحيح تطلع لك خطة جاهزة: تصنيف الطلاب، المهارات الضعيفة، الإجراءات العلاجية، والأنشطة الإثرائية — جاهزة للطباعة كشاهد.</p>
+    <div class="row"><label class="f" style="flex:1"><span>اسم المعلم</span><input id="rpT" type="text"></label><label class="f" style="flex:1"><span>المادة</span><input id="rpS" type="text" placeholder="مثال: الرياضيات"></label></div>
+    <div class="row" style="margin-top:8px"><button class="btn p" id="rpGo">✨ أنشئ الخطة (PDF للطباعة)</button><button class="btn" id="rpDoc">⬇ Word</button></div>
+    <p class="mut" style="font-size:13px;margin:8px 0 0">💡 لخطة أدق: اكتب مهارة كل سؤال من «الإعداد» ← «🎯 مهارة كل سؤال».</p>
+    <div id="rpMsg"></div>
+  </div>
   <div class="card">
     <h2>📤 رصد الدرجات في نور</h2>
     <p class="mut" style="margin-top:-4px">الدرجة في نور من: <input type="text" id="noorMax" inputmode="decimal" style="width:70px;display:inline-block;padding:6px"> <span id="noorHint"></span></p>
@@ -763,6 +771,56 @@ function weak(r) {
   for (let i = 0; i < S.nQ; i++) { if (!(S.key[i] >= 0)) continue; const k = has ? (S.skills[i] || 'س' + ar(i + 1)) : 'س' + ar(i + 1); m[k] = m[k] || [0, 0]; m[k][1]++; if (r.answers[i] === S.key[i]) m[k][0]++; }
   return Object.keys(m).filter(k => m[k][0] / m[k][1] < 0.5);
 }
+
+// ---- الخطة العلاجية والإثرائية التلقائية ----
+const RPK = 'omr-rplan-v1';
+function rpInit() { let P = {}; try { P = JSON.parse(localStorage.getItem(RPK) || '{}'); } catch (e) {} let pr = {}; try { pr = JSON.parse(localStorage.getItem('tmz-profile') || '{}') || {}; } catch (e) {}
+  $('rpT').value = P.t || pr.name || ''; $('rpS').value = P.s || ''; }
+['rpT', 'rpS'].forEach(id => $(id).addEventListener('input', () => { try { localStorage.setItem(RPK, JSON.stringify({ t: $('rpT').value.trim(), s: $('rpS').value.trim() })); } catch (e) {} }));
+const RP_STR = [['تعليم الأقران (طالب متقن يساعد زميله)', 'بطاقات تدريب'], ['النمذجة والتدريس المباشر المتدرج', 'السبورة وأمثلة محلولة'], ['أوراق عمل علاجية متدرجة الصعوبة', 'ورقة عمل'], ['التعلم باللعب والمسابقات القصيرة', 'بطاقات وألعاب تعليمية'], ['التعلم بالمحسوسات والوسائل البصرية', 'وسائل محسوسة وصور'], ['المجموعات الصغيرة والتغذية الراجعة الفورية', 'سبورة صغيرة'], ['التكرار الموزّع والمراجعة اليومية', 'تمارين قصيرة يومية']];
+const RP_ENR = ['حل مسائل ومواقف تتطلب مهارات تفكير عليا', 'تكليف الطالب بدور «القائد» لمساعدة زملائه', 'مشروع مصغّر أو بحث قصير مرتبط بالدرس', 'المشاركة في المسابقات والتحديات (مثل تحدي نافس)', 'إعداد وسيلة أو ملخص للدرس وعرضه أمام الصف'];
+function rpBuild() {
+  const R = sorted(), n = R.length, tot = totalPts(); if (!n) return null;
+  const sc = R.map(rescore), avg = sc.reduce((a, b) => a + b, 0) / n, f1 = v => ar(Math.round(v * 10) / 10);
+  const has = S.skills.some(Boolean), SK = {};
+  for (let i = 0; i < S.nQ; i++) { if (!(S.key[i] >= 0)) continue; const k = has ? (S.skills[i] || 'السؤال ' + ar(i + 1)) : 'السؤال ' + ar(i + 1); SK[k] = SK[k] || { ok: 0, all: 0, st: [] }; }
+  R.forEach(r => { const per = {}; for (let i = 0; i < S.nQ; i++) { if (!(S.key[i] >= 0)) continue; const k = has ? (S.skills[i] || 'السؤال ' + ar(i + 1)) : 'السؤال ' + ar(i + 1); per[k] = per[k] || [0, 0]; per[k][1]++; if (r.answers[i] === S.key[i]) per[k][0]++; } Object.keys(per).forEach(k => { SK[k].ok += per[k][0]; SK[k].all += per[k][1]; if (per[k][0] / per[k][1] < 0.5) SK[k].st.push(r.name || '—'); }); });
+  const ks = Object.keys(SK).map(k => ({ k, p: pct(SK[k].ok, SK[k].all), st: SK[k].st })).sort((a, b) => a.p - b.p);
+  const weakK = ks.filter(x => x.p < 70 || x.st.length);
+  const G = [['متقن (٩٠٪ فأكثر)', 'برنامج إثرائي', p => p >= 90], ['متمكن (٧٥ – ٨٩٪)', 'تعزيز وتثبيت', p => p >= 75 && p < 90], ['متوسط (٥٠ – ٧٤٪)', 'دعم ومتابعة', p => p >= 50 && p < 75], ['يحتاج علاج (أقل من ٥٠٪)', 'خطة علاجية مكثفة', p => p < 50]];
+  const grp = G.map(g => R.filter((r, i) => g[2](pct(sc[i], tot))).map(r => r.name || '—'));
+  let hd = ''; try { hd = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date()); } catch (e) {}
+  const T = $('rpT').value.trim(), SB = $('rpS').value.trim(), E = esc;
+  const info = [['المدرسة', S.school], ['المعلم', T], ['المادة', SB], ['الفصل', S.cls], ['الاختبار', S.title || 'الاختبار'], ['التاريخ', hd], ['عدد الطلاب', ar(n)], ['متوسط الدرجات', f1(avg) + ' من ' + ar(tot) + ' (' + ar(pct(avg, tot)) + '٪)']];
+  const body = `<h1>الخطة العلاجية والإثرائية</h1><p class="sub">بناءً على نتائج ${E(S.title || 'الاختبار')}</p>
+  <table class="info">${[0, 2, 4, 6].map(i => `<tr><th>${info[i][0]}</th><td>${E(info[i][1] || '')}</td><th>${info[i + 1][0]}</th><td>${E(info[i + 1][1] || '')}</td></tr>`).join('')}</table>
+  <h2>أولاً: تصنيف الطلاب حسب مستوى الأداء</h2>
+  <table><tr><th style="width:24%">المستوى</th><th style="width:9%">العدد</th><th style="width:9%">النسبة</th><th>أسماء الطلاب</th><th style="width:17%">الإجراء</th></tr>${G.map((g, i) => `<tr><td><b>${g[0]}</b></td><td class="c">${ar(grp[i].length)}</td><td class="c">${ar(pct(grp[i].length, n))}٪</td><td>${grp[i].map(E).join('، ') || '—'}</td><td>${g[1]}</td></tr>`).join('')}</table>
+  <h2>ثانياً: تحليل المهارات${has ? '' : ' (حسب الأسئلة)'}</h2>
+  <table><tr><th style="width:5%">م</th><th style="width:30%">${has ? 'المهارة' : 'السؤال'}</th><th style="width:12%">نسبة الإتقان</th><th style="width:12%">الحالة</th><th>الطلاب الذين يحتاجون دعماً</th></tr>${ks.map((x, i) => `<tr><td class="c">${ar(i + 1)}</td><td>${E(x.k)}</td><td class="c">${ar(x.p)}٪</td><td class="c">${x.p >= 80 ? 'متقنة' : x.p >= 60 ? 'تحتاج تعزيز' : 'ضعيفة'}</td><td>${x.st.map(E).join('، ') || '—'}</td></tr>`).join('')}</table>
+  <h2>ثالثاً: الخطة العلاجية</h2>
+  ${weakK.length ? `<table><tr><th style="width:5%">م</th><th style="width:22%">${has ? 'المهارة المستهدفة' : 'المستهدف'}</th><th style="width:27%">الإجراء / الاستراتيجية العلاجية</th><th style="width:15%">الوسيلة</th><th style="width:11%">المدة</th><th>أسلوب التقويم</th></tr>${weakK.map((x, i) => { const st = RP_STR[i % RP_STR.length]; return `<tr><td class="c">${ar(i + 1)}</td><td>${E(x.k)}</td><td>${st[0]}</td><td>${st[1]}</td><td class="c">أسبوع</td><td>${i % 2 ? 'ملاحظة مباشرة + ورقة عمل' : 'اختبار قصير (إعادة قياس)'}</td></tr>`; }).join('')}</table>` : '<p>لا توجد مهارات ضعيفة على مستوى الفصل — يُكتفى بالتعزيز والمتابعة.</p>'}
+  <h2>رابعاً: متابعة الطلاب المستهدفين بالعلاج</h2>
+  ${R.some(r => weak(r).length) ? `<table><tr><th style="width:5%">م</th><th style="width:22%">اسم الطالب</th><th style="width:10%">الدرجة</th><th>المهارات التي يحتاج فيها دعماً</th><th style="width:12%">تاريخ التنفيذ</th><th style="width:12%">إعادة القياس</th><th style="width:11%">التحسن</th></tr>${R.map((r, i) => [r, i]).filter(([r]) => weak(r).length).map(([r, i], j) => `<tr><td class="c">${ar(j + 1)}</td><td>${E(r.name || '—')}</td><td class="c">${f1(sc[i])} / ${ar(tot)}</td><td>${weak(r).map(E).join('، ')}</td><td></td><td></td><td></td></tr>`).join('')}</table>` : '<p>جميع الطلاب متقنون للمهارات ✓</p>'}
+  <h2>خامساً: البرنامج الإثرائي للمتقنين</h2>
+  <p><b>الطلاب:</b> ${grp[0].map(E).join('، ') || '—'}</p>
+  <table><tr><th style="width:5%">م</th><th>النشاط الإثرائي</th><th style="width:20%">التنفيذ</th></tr>${RP_ENR.map((x, i) => `<tr><td class="c">${ar(i + 1)}</td><td>${x}</td><td></td></tr>`).join('')}</table>
+  <h2>سادساً: التواصل مع أولياء الأمور</h2>
+  <p>يتم إشعار أولياء أمور الطلاب المستهدفين بالخطة العلاجية ومستوى أبنائهم، وطلب متابعتهم في المنزل.</p>
+  <table class="sig"><tr><td>المعلم<br><b>${E(T)}</b><br>التوقيع: ................</td><td>وكيل الشؤون التعليمية<br><br>التوقيع: ................</td><td>مدير المدرسة<br><br>التوقيع: ................</td></tr></table>`;
+  const css = `@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font-family:Tajawal,"Segoe UI",Tahoma,Arial,sans-serif;direction:rtl;color:#111;font-size:12.5px;line-height:1.6;margin:0;padding:10px}h1{text-align:center;font-size:21px;margin:0}.sub{text-align:center;color:#555;margin:2px 0 10px}h2{font-size:15px;margin:16px 0 6px;padding:4px 8px;background:#e6f5fc;border-right:4px solid #4aa8d8;color:#0b4f6c}table{width:100%;border-collapse:collapse;margin-bottom:6px;page-break-inside:auto}tr{page-break-inside:avoid}th,td{border:1px solid #8cc6e3;padding:5px 6px;vertical-align:top;text-align:right}th{background:#d9f0fb;font-weight:700;color:#0b4f6c}.c{text-align:center}.info th{width:14%}.sig td{border:none;text-align:center;padding-top:22px;width:33%}.bar{position:sticky;top:0;background:#fff;padding:8px 0 10px;text-align:center;border-bottom:1px solid #ddd;margin-bottom:10px}.bar button{font:inherit;font-size:15px;font-weight:700;padding:10px 22px;border-radius:10px;border:0;background:#0f766e;color:#fff}@media print{.bar{display:none}body{padding:0}}`;
+  return { body: body.replace(/(<table>)(<tr>(?:<th[^>]*>[\s\S]*?<\/th>)+<\/tr>)/g, '$1<thead>$2</thead>'), css: css + 'thead{display:table-header-group}h2{break-after:avoid;page-break-after:avoid}' };
+}
+$('rpGo').onclick = () => { const P = rpBuild(); if (!P) return toast('صحّح أوراق الطلاب أولاً');
+  let v = $('rpView'); if (!v) { v = document.createElement('div'); v.id = 'rpView'; document.body.appendChild(v); }
+  const sc = P.css.replace('@page{size:A4;margin:12mm}', '').replace(/(^|})\s*([^{}@]+)\{/g, (m, a, sel) => a + sel.split(',').map(x => x.trim() === 'body' ? '#rpDocW' : '#rpDocW ' + x.trim()).join(',') + '{');
+  v.innerHTML = `<style>#rpView{position:fixed;inset:0;z-index:9999;background:#fff;overflow:auto;-webkit-overflow-scrolling:touch}#rpView .rpb{position:sticky;top:0;z-index:2;background:#fff;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:10px;border-bottom:1px solid #ddd}#rpView .rpb button{font:inherit;font-weight:700;padding:10px 16px;border-radius:10px;border:1px solid #0f766e;background:#fff;color:#0f766e}#rpView .rpb .p{background:#0f766e;color:#fff}#rpDocW{max-width:800px;margin:0 auto}${sc}@media print{@page{size:A4;margin:12mm}body>*:not(#rpView){display:none!important}#rpView{position:static;overflow:visible}#rpView .rpb{display:none}#rpDocW{max-width:none;padding:0}}</style>
+  <div class="rpb"><button class="p" id="rpPr">🖨 طباعة / حفظ PDF</button><button id="rpWd">⬇ Word</button><button id="rpX">✕ إغلاق</button></div><div id="rpDocW">${P.body}</div>`;
+  $('rpPr').onclick = () => print(); $('rpWd').onclick = () => $('rpDoc').click(); $('rpX').onclick = () => v.remove(); };
+$('rpDoc').onclick = () => { const P = rpBuild(); if (!P) return toast('صحّح أوراق الطلاب أولاً');
+  const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" lang="ar" dir="rtl"><head><meta charset="utf-8"><style>${P.css.replace('@page{size:A4;margin:12mm}', '@page{size:21cm 29.7cm;margin:1.5cm}')}</style></head><body dir="rtl">${P.body.replace(/<\/?thead>/g, "").replace(/<table>|<table class="info">/g, m => m.replace('>', ' border="1" cellspacing="0" cellpadding="5" width="100%">')).replace(/<th/g, '<th bgcolor="#d9f0fb"').replace(/<h2>/g, '<h2 style="background:#e6f5fc">')}</body></html>`;
+  offer(fname(' - الخطة العلاجية.doc'), new Blob(['﻿' + html], { type: 'application/msword' }), 'rpMsg'); };
+rpInit();
 // ---- نماذج أ/ب/ج (من منصة التميز) ----
 const MN = () => S.models && S.models.length > 1 ? S.models : null;
 const mKey = m => { const M = MN()[m]; return M.perm.map((qi, p) => M.opt[p].indexOf(S.key[qi])); };
